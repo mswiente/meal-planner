@@ -36,4 +36,4 @@ Holidays and closure periods are unified into a single `schliesszeiten` list on 
 
 ### Persistence
 
-`daten/config.json` and `daten/historie.json` are gitignored (local/instance-specific state); `daten/plaene.json` and `daten/logo.png` are not gitignored but are also currently untracked in this working tree.
+The whole `daten/` directory is gitignored: it holds local/instance-specific state, and the published plans contain children's names, which must not end up in the public repository.

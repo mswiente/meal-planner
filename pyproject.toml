@@ -1,0 +1,13 @@
+[project]
+name = "meal-planner"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "holidays>=0.95",
+    "python-dateutil>=2.9.0.post0",
+    "reportlab>=4.5.0",
+    "requests>=2.33.1",
+    "streamlit>=1.57.0",
+]

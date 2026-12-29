@@ -22,7 +22,7 @@ Ein Tool zur Erstellung und Verwaltung von Kochplänen für den Kindergarten, be
 #### 1.2 Kinder
 - Jedes Kind wird mit Name und zugehörigen Eltern/Erziehungsberechtigten erfasst.
 - Die Kinderliste ist konfigurierbar (hinzufügen, entfernen, bearbeiten).
-- Geschwisterkinder werden nicht gesondert behandelt.
+- Pro Kind können Geschwister angegeben werden. Die Angabe gilt gegenseitig und für die ganze Geschwistergruppe.
 
 #### 1.3 Eltern
 - Eltern werden einem oder mehreren Kindern zugeordnet.
@@ -45,12 +45,13 @@ Ein Tool zur Erstellung und Verwaltung von Kochplänen für den Kindergarten, be
 - Gewichtungsregeln:
   - Vorstandsmitglieder erhalten Gewicht 0,5 (halb so oft).
   - Eltern mit eingeschränkten Wochentagen werden nur an erlaubten Tagen eingeplant.
+- **Geschwister** werden nicht in derselben Kalenderwoche eingeplant. Das gilt auch, wenn ein Plan mitten in einer Woche beginnt und der vorherige publizierte Plan in dieser Woche endet. Ist an einem Tag sonst kein Kind verfügbar, wird die Regel gebrochen, damit der Tag nicht leer bleibt; die App zeigt dann einen Hinweis.
 - **Historische Pläne werden berücksichtigt**: Einsatzzähler aus vergangenen Planungsperioden fließen in die Verteilung ein, sodass langfristig eine faire Gleichverteilung entsteht (Carry-over-Zähler).
 
 #### 2.3 Manuelle Anpassung
 - Jeder automatisch generierte Eintrag kann manuell geändert werden.
 - Änderungen werden visuell hervorgehoben.
-- Konflikte (z.B. Elternteil an einem unerlaubten Tag) werden als Warnung angezeigt.
+- Konflikte (z.B. Elternteil an einem unerlaubten Tag, Geschwister in derselben Woche) werden als Warnung angezeigt.
 
 ---
 
@@ -93,7 +94,8 @@ Gerichte
 
 Kind
 ├── name: str
-└── eltern: list[str]                 # Verweise auf Eltern-Namen
+├── eltern: list[str]                 # Verweise auf Eltern-Namen
+└── geschwister: list[str]            # Namen der Geschwister, gegenseitig gepflegt
 
 Elternteil
 ├── name: str
@@ -127,7 +129,8 @@ Für jeden Planungstag t im Zeitraum:
   3. Gericht = wochentag_gerichte[w]
   4. Kandidaten = [p für p in Eltern wenn:
        - w in p.erlaubte_wochentage (oder Liste leer)
-       - t nicht in p.sperrzeiten]
+       - t nicht in p.sperrzeiten
+       - kein Geschwister in der Kalenderwoche von t eingeplant]
   5. Wähle Kandidat mit niedrigstem Score:
        score(p) = gesamteinsaetze(p) / p.gewicht
        (gesamteinsaetze = historische Einsätze + Einsätze im aktuellen Plan)
@@ -159,6 +162,6 @@ meal-planner/
 - [x] Sprache: Deutsch
 - [x] Implementierung: Streamlit (Option D)
 - [x] Historische Pläne werden für die Verteilung berücksichtigt (Carry-over)
-- [x] Geschwisterkinder: keine Sonderbehandlung
+- [x] Geschwisterkinder: nicht in derselben Kalenderwoche einplanen (ursprünglich: keine Sonderbehandlung)
 - [x] Ausfallmanagement: manuell per WhatsApp, keine App-Unterstützung nötig
 - [x] E-Mail-Benachrichtigung: nicht im ersten Schritt

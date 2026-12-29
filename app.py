@@ -9,7 +9,9 @@ from daten import (
     lade_entwurf, speichere_entwurf,
     str_zu_datum, DATEN_VERZEICHNIS,
 )
-from planer import generiere_plan, berechne_einsaetze, validiere_plan, WOCHENTAGE
+from planer import (
+    generiere_plan, berechne_einsaetze, validiere_plan, setze_geschwister, WOCHENTAGE,
+)
 from pdf_export import erstelle_pdf
 
 BUNDESLAENDER = {
@@ -48,6 +50,16 @@ FEIERTAG_DE = {
 
 def _feiertag_name_de(name: str) -> str:
     return FEIERTAG_DE.get(name, name)
+
+
+def _geschwister_geaendert(name: str) -> None:
+    setze_geschwister(
+        st.session_state.config["kinder"], name, st.session_state[f"geschwister_{name}"]
+    )
+
+
+def _publizierte_eintraege() -> list[dict]:
+    return [e for p in st.session_state.plaene for e in p["eintraege"]]
 
 
 def _letzter_tag_nach_3_monaten(start: date) -> date:
@@ -250,6 +262,10 @@ with st.sidebar:
                 options=list(range(5)),
                 format_func=lambda x: WOCHENTAGE[x],
             )
+            neue_geschwister = st.multiselect(
+                "Geschwister (nicht in derselben Woche)",
+                options=[k["name"] for k in kinder],
+            )
             if st.form_submit_button("Hinzufügen"):
                 if neues_kind_name and not any(k["name"] == neues_kind_name for k in kinder):
                     kinder.append({
@@ -258,6 +274,7 @@ with st.sidebar:
                         "erlaubte_wochentage": neuer_wochentage,
                         "sperrzeiten": [],
                     })
+                    setze_geschwister(kinder, neues_kind_name, neue_geschwister)
                     config["kinder"] = kinder
                     st.success(f"{neues_kind_name} hinzugefügt.")
 
@@ -274,6 +291,17 @@ with st.sidebar:
                         default=kind.get("erlaubte_wochentage", []),
                         format_func=lambda x: WOCHENTAGE[x],
                         key=f"wochentage_{idx}",
+                    )
+                    # Aus der Config vorbelegen, weil eine Änderung bei einem Kind
+                    # auch die Auswahl seiner Geschwister ändert.
+                    geschwister_key = f"geschwister_{kind['name']}"
+                    st.session_state[geschwister_key] = list(kind.get("geschwister", []))
+                    st.multiselect(
+                        "Geschwister (nicht in derselben Woche)",
+                        options=[k["name"] for k in kinder if k is not kind],
+                        key=geschwister_key,
+                        on_change=_geschwister_geaendert,
+                        args=(kind["name"],),
                     )
                     sperrzeiten = kind.get("sperrzeiten", [])
                     st.write("**Sperrzeiten**")
@@ -296,6 +324,7 @@ with st.sidebar:
                                 sperrzeiten.remove(sp)
                                 kind["sperrzeiten"] = sperrzeiten
                     if st.button("Kind entfernen", key=f"del_kind_{idx}"):
+                        setze_geschwister(kinder, kind["name"], [])
                         kinder.pop(idx)
                         config["kinder"] = kinder
                         st.rerun()
@@ -378,7 +407,9 @@ with tab_plan:
             help="Erst den aktuellen Entwurf publizieren oder verwerfen." if ist_entwurf else None,
         ):
             gesamt = gesamteinsaetze(st.session_state.plaene)
-            st.session_state.plan = generiere_plan(config, gesamt, plan_von, plan_bis)
+            st.session_state.plan = generiere_plan(
+                config, gesamt, plan_von, plan_bis, _publizierte_eintraege()
+            )
             st.session_state.plan_zustand = "entwurf"
             st.session_state.entwurf_von = plan_von
             st.session_state.entwurf_bis = plan_bis
@@ -392,7 +423,7 @@ with tab_plan:
     plan = st.session_state.plan
 
     if plan:
-        warnungen = validiere_plan(plan, config)
+        warnungen = validiere_plan(plan, config, _publizierte_eintraege())
         if warnungen:
             with st.expander(f"⚠️ {len(warnungen)} Warnung(en)", expanded=True):
                 for w in warnungen:

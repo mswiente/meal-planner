@@ -2,6 +2,7 @@ import os
 from datetime import date, timedelta
 from io import BytesIO
 from typing import Any
+from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
@@ -19,6 +20,7 @@ from reportlab.platypus import (
 
 
 WOCHENTAGE_KURZ = ["Mo", "Di", "Mi", "Do", "Fr"]
+TERMINE_PRO_ZEILE = 5
 WOCHENTAGE_LANG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag"]
 
 
@@ -28,6 +30,49 @@ def _kw(d: date) -> int:
 
 def _kw_jahr(d: date) -> int:
     return d.isocalendar()[0]
+
+
+def _kopfbereich(config: dict[str, Any], untertitel: str) -> list:
+    styles = getSampleStyleSheet()
+    titel_stil = ParagraphStyle(
+        "Titel", parent=styles["Heading1"], fontSize=14, spaceAfter=6, alignment=1
+    )
+    untertitel_stil = ParagraphStyle(
+        "Untertitel", parent=styles["Normal"], fontSize=8, spaceAfter=2, alignment=1,
+        textColor=colors.HexColor("#555555"),
+    )
+    inhalt = []
+
+    # Kopfbereich: Logo links, Titel rechts
+    logo_pfad = config["einstellungen"].get("logo_pfad", "")
+    titel_absatz = [
+        Paragraph("Kochdienste Kindergarten", titel_stil),
+        Paragraph(untertitel, untertitel_stil),
+    ]
+    if logo_pfad and os.path.exists(logo_pfad):
+        logo_hoehe = 1.0 * cm
+        iw, ih = ImageReader(logo_pfad).getSize()
+        logo_breite = logo_hoehe * (iw / ih)
+        logo_img = Image(logo_pfad, height=logo_hoehe, width=logo_breite)
+        # 3-Spalten-Layout: Logo | Titel (zentriert) | Leerraum gleicher Breite
+        kopf_tabelle = Table(
+            [[logo_img, titel_absatz, ""]],
+            colWidths=[logo_breite + 0.3 * cm, None, logo_breite + 0.3 * cm],
+        )
+        kopf_tabelle.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+            ("TOPPADDING", (0, 0), (-1, -1), 0),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+        ]))
+        inhalt.append(kopf_tabelle)
+    else:
+        inhalt.append(Paragraph("Kochdienste Kindergarten", titel_stil))
+        inhalt.append(Paragraph(untertitel, untertitel_stil))
+
+    inhalt.append(Spacer(1, 0.3 * cm))
+    return inhalt
 
 
 def erstelle_pdf(
@@ -47,13 +92,6 @@ def erstelle_pdf(
     )
 
     styles = getSampleStyleSheet()
-    titel_stil = ParagraphStyle(
-        "Titel", parent=styles["Heading1"], fontSize=14, spaceAfter=6, alignment=1
-    )
-    untertitel_stil = ParagraphStyle(
-        "Untertitel", parent=styles["Normal"], fontSize=8, spaceAfter=2, alignment=1,
-        textColor=colors.HexColor("#555555"),
-    )
     zellen_datum_stil = ParagraphStyle(
         "ZelleDatum", parent=styles["Normal"], fontSize=7,
         textColor=colors.HexColor("#666666"), spaceAfter=1,
@@ -114,35 +152,7 @@ def erstelle_pdf(
 
     inhalt = []
 
-    # Kopfbereich: Logo links, Titel rechts
-    logo_pfad = config["einstellungen"].get("logo_pfad", "")
-    titel_absatz = [
-        Paragraph("Kochdienste Kindergarten", titel_stil),
-        Paragraph(zeitraum, untertitel_stil),
-    ]
-    if logo_pfad and os.path.exists(logo_pfad):
-        logo_hoehe = 1.0 * cm
-        iw, ih = ImageReader(logo_pfad).getSize()
-        logo_breite = logo_hoehe * (iw / ih)
-        logo_img = Image(logo_pfad, height=logo_hoehe, width=logo_breite)
-        # 3-Spalten-Layout: Logo | Titel (zentriert) | Leerraum gleicher Breite
-        kopf_tabelle = Table(
-            [[logo_img, titel_absatz, ""]],
-            colWidths=[logo_breite + 0.3 * cm, None, logo_breite + 0.3 * cm],
-        )
-        kopf_tabelle.setStyle(TableStyle([
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 0),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-            ("TOPPADDING", (0, 0), (-1, -1), 0),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
-        ]))
-        inhalt.append(kopf_tabelle)
-    else:
-        inhalt.append(Paragraph("Kochdienste Kindergarten", titel_stil))
-        inhalt.append(Paragraph(zeitraum, untertitel_stil))
-
-    inhalt.append(Spacer(1, 0.3 * cm))
+    inhalt.extend(_kopfbereich(config, zeitraum))
 
     # Tabelle aufbauen
     # Kopfzeile
@@ -224,4 +234,70 @@ def erstelle_pdf(
     inhalt.append(tabelle)
 
     doc.build(inhalt)
+    return buffer.getvalue()
+
+
+def erstelle_namensliste_pdf(
+    plan: list[dict[str, Any]], config: dict[str, Any]
+) -> bytes:
+    """Liste aller Kinder (alphabetisch) mit ihren Kochterminen, A4 hoch."""
+    termine: dict[str, list[date]] = {}
+    for eintrag in plan:
+        if eintrag.get("kind") and not eintrag.get("schliesszeit_name"):
+            termine.setdefault(eintrag["kind"], []).append(date.fromisoformat(eintrag["datum"]))
+
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        leftMargin=1.5 * cm,
+        rightMargin=1.5 * cm,
+        topMargin=1.5 * cm,
+        bottomMargin=1.5 * cm,
+        title="Kochtermine",
+    )
+    styles = getSampleStyleSheet()
+    if not termine:
+        doc.build([Paragraph("Keine Kochtermine vorhanden.", styles["Normal"])])
+        return buffer.getvalue()
+
+    von = date.fromisoformat(plan[0]["datum"])
+    bis = date.fromisoformat(plan[-1]["datum"])
+    name_stil = ParagraphStyle(
+        "ListeName", parent=styles["Normal"], fontSize=11, leading=13, fontName="Helvetica-Bold"
+    )
+
+    spalten = min(TERMINE_PRO_ZEILE, max(len(t) for t in termine.values()))
+    zeilen: list[list[Any]] = [["Name", "Kochtermine"] + [""] * (spalten - 1)]
+    zeilenfarben = []
+    for nr, name in enumerate(sorted(termine, key=str.casefold)):
+        texte = [f"{WOCHENTAGE_KURZ[d.weekday()]} {d.strftime('%d.%m.')}" for d in termine[name]]
+        start = len(zeilen)
+        for i in range(0, len(texte), spalten):
+            teil = texte[i:i + spalten]
+            erste_zelle = Paragraph(escape(name), name_stil) if i == 0 else ""
+            zeilen.append([erste_zelle] + teil + [""] * (spalten - len(teil)))
+        farbe = colors.HexColor("#F0F4F0") if nr % 2 == 0 else colors.white
+        zeilenfarben.append(("BACKGROUND", (0, start), (-1, len(zeilen) - 1), farbe))
+        zeilenfarben.append(("LINEBELOW", (0, len(zeilen) - 1), (-1, len(zeilen) - 1), 0.5, colors.HexColor("#CCCCCC")))
+
+    name_breite = 3.6 * cm
+    termin_breite = (A4[0] - 3 * cm - name_breite) / spalten
+    tabelle = Table(zeilen, colWidths=[name_breite] + [termin_breite] * spalten, repeatRows=1)
+    tabelle.setStyle(TableStyle([
+        ("SPAN", (1, 0), (-1, 0)),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#4A7C59")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("FONTSIZE", (0, 0), (-1, -1), 11),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#CCCCCC")),
+        ("TOPPADDING", (0, 0), (-1, -1), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        *zeilenfarben,
+    ]))
+
+    untertitel = f"Kochtermine {von.strftime('%d.%m.%Y')} – {bis.strftime('%d.%m.%Y')}"
+    doc.build(_kopfbereich(config, untertitel) + [tabelle])
     return buffer.getvalue()

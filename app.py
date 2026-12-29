@@ -12,7 +12,7 @@ from daten import (
 from planer import (
     generiere_plan, berechne_einsaetze, validiere_plan, setze_geschwister, WOCHENTAGE,
 )
-from pdf_export import erstelle_pdf
+from pdf_export import erstelle_pdf, erstelle_namensliste_pdf
 
 BUNDESLAENDER = {
     "BB": "Brandenburg", "BE": "Berlin", "BW": "Baden-Württemberg",
@@ -439,6 +439,13 @@ with tab_plan:
                 file_name="kochplan.pdf",
                 mime="application/pdf",
             )
+            st.download_button(
+                "Namensliste (PDF)",
+                data=erstelle_namensliste_pdf(plan, config),
+                file_name="kochtermine.pdf",
+                mime="application/pdf",
+                help="Alle Kinder mit ihren Kochterminen",
+            )
 
         # Status-Badge und Publish-Button
         status_col, pub_col, discard_col = st.columns([4, 2, 2])
@@ -580,7 +587,8 @@ with tab_historie:
             bis_str = date.fromisoformat(plan_eintrag["bis"]).strftime("%d.%m.%Y")
             pub_str = plan_eintrag["publiziert_am"].replace("T", " ")
 
-            col_von_h, col_bis_h, col_pub_h, col_det, col_pdf_h, col_del = st.columns([2, 2, 3, 1, 1, 1])
+            col_von_h, col_bis_h, col_pub_h = st.columns([2, 2, 3])
+            col_det, col_pdf_h, col_liste_h, col_del = st.columns(4)
             col_von_h.write(f"**Von:** {von_str}")
             col_bis_h.write(f"**Bis:** {bis_str}")
             col_pub_h.write(f"**Publiziert:** {pub_str}")
@@ -594,11 +602,19 @@ with tab_historie:
             eintraege = plan_eintrag["eintraege"]
             pdf_bytes_h = erstelle_pdf(eintraege, config, berechne_einsaetze(eintraege))
             col_pdf_h.download_button(
-                "PDF",
+                "Plan (PDF)",
                 data=pdf_bytes_h,
                 file_name=f"kochplan_{plan_eintrag['von']}_{plan_eintrag['bis']}.pdf",
                 mime="application/pdf",
                 key=f"pdf_{pid}",
+            )
+            col_liste_h.download_button(
+                "Namensliste (PDF)",
+                data=erstelle_namensliste_pdf(eintraege, config),
+                file_name=f"kochtermine_{plan_eintrag['von']}_{plan_eintrag['bis']}.pdf",
+                mime="application/pdf",
+                key=f"liste_{pid}",
+                help="Alle Kinder mit ihren Kochterminen",
             )
 
             if col_del.button("Löschen", key=f"del_{pid}"):

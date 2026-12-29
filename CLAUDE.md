@@ -20,7 +20,7 @@ There are no tests, linter, or type-checker configured in this repo. `main.py` i
 - `app.py` — the entire Streamlit UI: sidebar config forms (Schließzeiten/closures, Gerichte/meals per weekday, Kinder/children management, PDF logo) and the main area (plan generation, manual editing, statistics, publish/discard, history tab). All UI state lives in `st.session_state` (`config`, `plan`, `plan_zustand`, `plaene`, `detail_plan_id`).
 - `planer.py` — pure scheduling logic, no I/O. `generiere_plan()` walks each weekday in the date range and assigns the child with the lowest weighted usage count (`einsaetze / gewicht`, where board members/"Vorstand" get weight 0.5, i.e. scheduled half as often). `validiere_plan()` produces warnings for constraint violations (e.g. assigned on a disallowed weekday, siblings in the same week).
 - `daten.py` — JSON persistence to `daten/config.json` (settings/meals/children) and `daten/plaene.json` (published plans, each a list of day entries). `gesamteinsaetze()` sums historical usage counts across all published plans — this feeds back into `generiere_plan()` as the carry-over counter for fairness across planning periods.
-- `pdf_export.py` — builds the exportable PDF (ReportLab, landscape A4) with the same week-grid layout as the on-screen plan (`render_plan_html` in `app.py`).
+- `pdf_export.py` — builds the exportable PDF (ReportLab, landscape A4) with the same week-grid layout as the on-screen plan (`render_plan_html` in `app.py`). `erstelle_namensliste_pdf()` builds the second export, an alphabetical list of children with their cooking dates (portrait A4).
 
 ### Plan lifecycle
 

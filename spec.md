@@ -63,6 +63,7 @@ Ein Tool zur Erstellung und Verwaltung von Kochplänen für den Kindergarten, be
   - Monatsübersicht mit Datum, Wochentag, Gericht und eingeplantem Elternteil.
   - Kontaktdaten der Eltern (Telefon).
   - Legende mit Hinweisen zu Sonderregeln.
+- Zusätzlich gibt es eine **Namensliste** als eigenes PDF: alle eingeplanten Kinder alphabetisch mit ihren Kochterminen daneben. Sie ist für den Entwurf und für jeden publizierten Plan verfügbar.
 
 #### 3.2 Weitere Exportformate (optional)
 - CSV/Excel für Weiterverarbeitung.
